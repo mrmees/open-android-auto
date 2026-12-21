@@ -35,12 +35,10 @@ Do not use relative paths. The proto root is the repository root.
 
 ## Package Declarations
 
-Every file must declare its package matching the suffix convention:
+Use the suffix convention for new files. For existing files, follow the declared package, including audited exceptions.
 
 ```protobuf
-syntax = "proto3";
-
-import "oaa/common/StatusEnum.proto";
+syntax = "proto2";
 
 package oaa.proto.messages;
 
@@ -74,22 +72,24 @@ message ServiceDiscoveryRequest {
 
 ## Verification Framework
 
-Every `.proto` file in this repo has a corresponding `.audit.yaml` sidecar that tracks **how we know** each message and field is correct. If you add or modify a proto, you must update (or create) the matching sidecar.
+An `.audit.yaml` sidecar records the evidence for a schema. Some existing schemas lack one and are annotated as unverified. Create or update the matching sidecar whenever you add or modify a proto.
 
 ### Confidence Tiers
 
 | Tier | Evidence Required | Meaning |
 |------|-------------------|---------|
-| **Gold** | OEM wire capture | Production-confirmed |
+| **Platinum** | Gold plus qualifying OEM capture evidence | Verified within the recorded OEM scope |
+| **Gold** | Primary APK handler trace plus exact class mappings across at least two APK versions | Reproducible handler identity |
 | **Silver** | 2+ distinct evidence types | Corroborated independently |
 | **Bronze** | Any single evidence source | Directionally correct |
-| **Unverified** | None yet | Known to exist, not confirmed |
+| **Unverified** | No supporting evidence yet | Candidate awaiting verification |
+| **Retracted** | Recorded retraction | Historical only, outside the tier ladder |
 
-Tiers are computed deterministically from evidence — see [`docs/verification/01-confidence-tiers.md`](docs/verification/01-confidence-tiers.md).
+The [tier policy](analysis/tools/seed_import/tier_policy.py) computes confidence from evidence. See [`docs/verification/01-confidence-tiers.md`](docs/verification/01-confidence-tiers.md).
 
 ### Audit Sidecars (`.audit.yaml`)
 
-Each proto file gets a co-located sidecar with the same basename:
+Use the same basename for the schema and its sidecar.
 
 ```
 oaa/sensor/NightModeData.proto       ← proto definition
@@ -105,10 +105,10 @@ Sidecar format and schema: [`docs/verification/02-audit-trail-format.md`](docs/v
 
 ### Annotation Tool
 
-After creating or updating sidecars, refresh the inline confidence comments in proto files:
+After editing sidecars, refresh the inline comments for the affected category. This example uses the sensor category.
 
 ```bash
-python -m analysis.tools.seed_import.annotate oaa/<category>
+.venv/bin/python -m analysis.tools.seed_import.annotate oaa/sensor
 ```
 
 This reads `.audit.yaml` files and adds/updates confidence comments above each message and on each field line. The cross-version promotion tool (`analysis/tools/cross_version/run.py --promote`) runs this automatically after promoting sidecars.
@@ -119,37 +119,37 @@ Step-by-step procedures for gathering each evidence type are documented in [`doc
 
 ## Proto Syntax
 
-All definitions use **proto3**. The original aasdk used proto2; these have been migrated.
-
-Use `optional` for fields where absence is meaningful (proto3 tracks presence for `optional` fields). Use bare field declarations where zero-value and absent are equivalent.
+The tree mixes proto2 and proto3. Preserve the syntax, field numbers,
+presence and requiredness supported by the evidence. In proto2, keep
+`required` fields when the wire contract requires them. In proto3, use
+`optional` for scalar fields whose absence differs from the default value.
 
 ## Pull Requests
 
 1. Fork the repository and create a feature branch.
-2. Ensure all proto files compile without errors.
+2. Follow the [verification setup](README.md#verify-a-full-repository-checkout) and run `make PYTHON=.venv/bin/python verify`.
 3. Include context in your PR description: how were the new fields/messages discovered? Live capture, APK decompilation, binary analysis?
 4. One logical change per PR. Adding a new channel's messages is one PR; fixing field comments across multiple files is another.
 
 ## Capture-Based Proto Validation
 
-When changing protobuf schemas that are used in stream decoding, run the
-non-media capture validator and include results in your PR:
+The full suite replays all five committed captures. Run only the capture
+checks from the repository root with the following command.
 
 ```bash
-PYTHONPATH=. python3 analysis/tools/proto_stream_validator/run.py \
-  --capture analysis/captures/non_media/<capture>.jsonl \
-  --baseline analysis/baselines/non_media/<capture>.normalized.json
+.venv/bin/python -m pytest -q analysis/tools/proto_stream_validator/tests/test_captures.py
 ```
 
-If your schema change is intentional and changes decoded output, update the
-baseline explicitly with rationale:
+If a change is intentional, inspect the diff before updating each affected
+baseline. Include the rationale and verification results in the PR. For
+example, the auxiliary display keycode was added to the navigation baseline
+with this command.
 
 ```bash
-PYTHONPATH=. python3 analysis/tools/proto_stream_validator/run.py \
-  --capture analysis/captures/non_media/<capture>.jsonl \
-  --baseline analysis/baselines/non_media/<capture>.normalized.json \
-  --bless \
-  --reason "intentional proto update for <message>"
+.venv/bin/python -m analysis.tools.proto_stream_validator.run \
+  --capture analysis/captures/non_media/active-navigation.converted.jsonl \
+  --baseline analysis/baselines/non_media/active-navigation.normalized.json \
+  --bless --reason "AVChannel field 8 now recognizes KEYCODE_NAVIGATION"
 ```
 
 ## License

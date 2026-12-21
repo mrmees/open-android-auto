@@ -169,3 +169,38 @@ def test_phase1_filter_keeps_non_media_frames():
         payload_hex="08011001",
     )
     assert is_phase1_non_media(frame) is True
+
+
+@pytest.mark.parametrize(("mid", "name"), [
+    (0x8009, "UpdateUiConfigRequest"),
+    (0x800A, "UpdateUiConfigRequest"),
+    (0x800D, "IntegratedOverlayParametersNotification"),
+    (0x800E, "IntegratedOverlayStartNotification"),
+    (0x800F, "IntegratedOverlayStopNotification"),
+    (0x8011, "UiConfigRequest"),
+    (0x8012, "UpdateHuUiConfigResponse"),
+    (0x8013, "AVChannelMediaStats"),
+    (0x8014, "AVChannelMediaOptions"),
+    (0x8015, "CriticalUiNotification"),
+])
+@pytest.mark.parametrize(("channel", "service"), [(99, "media_sink"), (3, "")])
+def test_modern_av_dispatch(mid, name, channel, service):
+    frame = Frame(1, "Phone->HU", channel, mid, hex(mid), "", service)
+    assert is_phase1_non_media(frame)
+    assert resolve_message_type(frame.direction, channel, mid, frame.message_name, service) == (
+        f"oaa.proto.messages.{name}"
+    )
+
+
+@pytest.mark.parametrize("mid", [0x800B, 0x800C, 0x8010])
+def test_av_without_published_payload_is_excluded(mid):
+    frame = Frame(1, "HU->Phone", 3, mid, "", "", "media_sink")
+    assert not is_phase1_non_media(frame)
+    with pytest.raises(KeyError):
+        resolve_message_type(frame.direction, 3, mid, service_type="media_sink")
+
+
+def test_negotiated_service_overrides_legacy_channel_number():
+    assert resolve_message_type("Phone->HU", 3, 0x8008, service_type="navigation") == (
+        "oaa.proto.messages.VehicleEnergyForecastMessage"
+    )

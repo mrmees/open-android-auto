@@ -25,5 +25,6 @@ package oaa.proto.messages;
 // confidence: silver [apk_static, cross_version]
 message ServiceDiscoveryUpdate
 {
+    option no_standard_descriptor_accessor = true; // Keep the descriptor field accessor in C++.
     optional data.ChannelDescriptor descriptor = 1; // Existing transport channel ID; 17.3: xly.c -> xlv  // confidence: silver [apk_static, cross_version]
 }

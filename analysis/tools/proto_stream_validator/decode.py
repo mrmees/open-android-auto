@@ -43,7 +43,19 @@ def decode_payload(
     except message.DecodeError as exc:  # type: ignore[union-attr]
         raise ValueError(f"failed to decode {message_type}: {exc}") from exc
 
-    return json_format.MessageToDict(  # type: ignore[union-attr]
+    if not msg.IsInitialized():
+        missing = ", ".join(msg.FindInitializationErrors())
+        raise ValueError(f"{message_type} missing required fields: {missing}")
+
+    decoded = json_format.MessageToDict(  # type: ignore[union-attr]
         msg,
         preserving_proto_field_name=True,
     )
+    # Navigation 0x8008 carries a serialized message inside an optional
+    # bytes field. Keep the wrapper and distinguish absent from present-empty.
+    if message_type == "oaa.proto.messages.VehicleEnergyForecastMessage":
+        if msg.HasField("vehicle_energy_forecast"):
+            decoded["vehicle_energy_forecast"] = decode_payload(
+                bundle, "oaa.proto.messages.VehicleEnergyForecast", msg.vehicle_energy_forecast
+            )
+    return decoded

@@ -17,3 +17,8 @@ analysis/aa_apk_16.4.661034_apkm/*
 !analysis/android_auto_*/apk-index/
 analysis/android_auto_*/apk-index/sqlite/*.db
 .planning/
+
+# Local verification and Quick Start outputs
+/.venv/
+/generated/
+/build/

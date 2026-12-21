@@ -26,10 +26,12 @@ CALLOUT_CHANNELS = (
     "> negotiation \u2014 see [Channel Architecture Reference](architecture.md).\n"
 )
 
+README_SENTINEL = "> **Architecture overview:**"
 CALLOUT_README = (
-    "> **Architecture context:** This channel is part of the Android Auto multiplexed\n"
-    "> protocol. For the overall architecture \u2014 framing, SDP binding, capability\n"
-    "> negotiation \u2014 see [Channel Architecture Reference](docs/channels/architecture.md).\n"
+    f"{README_SENTINEL} These definitions describe services carried by the\n"
+    "> Android Auto multiplexed protocol. For framing, SDP binding, and capability\n"
+    "> negotiation, see the [Channel Architecture Reference]"
+    "(https://github.com/mrmees/open-android-auto/blob/main/docs/channels/architecture.md).\n"
 )
 
 # Explicit walker target list. Values are "channels" or "readme" to select the callout variant.
@@ -67,7 +69,7 @@ def insert_cross_link(doc_path: Path, variant: Literal["channels", "readme"]) ->
             return False  # Silently skip (architecture.md is a known self-exclusion)
 
     text = doc_path.read_text(encoding="utf-8")
-    if SENTINEL in text:
+    if SENTINEL in text or (variant == "readme" and README_SENTINEL in text):
         return False
 
     callout = CALLOUT_CHANNELS if variant == "channels" else CALLOUT_README

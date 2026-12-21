@@ -27,6 +27,10 @@
 
 ## Now
 
+- Keep the five committed non-media captures in the default verification run.
+  Review decoded field changes before updating baselines. Validate new dispatch
+  mappings against compiled schemas and keep unsupported AV payloads excluded.
+
 - Issue #8's AV codec enum identity is corrected in both `AVChannel` and
   `AVInputChannel`, with Android Auto 17.3 validator evidence and a compiled-
   descriptor regression contract.
@@ -80,4 +84,4 @@
 - Prioritize protocol definitions, protocol docs, and analysis tooling only.
 - Defer cross-repo product planning to the primary application repository.
 
-Last Updated: 2026-07-26
+Last Updated: 2026-12-20

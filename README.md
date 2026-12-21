@@ -28,11 +28,10 @@ the full `main` branch so they remain usable from that minimal snapshot.
 
 ## Confidence annotations
 
-Definitions carry `confidence:` comments. `gold`, `silver`, and `bronze` record
-decreasing levels of corroboration; `unverified` marks a candidate awaiting
-evidence; and `retracted` marks preserved research history that consumers must
-not treat as supported Android Auto protocol. Find retracted definitions in a
-distribution with:
+Definitions carry `confidence:` comments. The evidence tiers progress from
+`unverified` through `bronze`, `silver`, and `gold` to `platinum`. Platinum adds
+scoped OEM capture confirmation to Gold. The separate `retracted` label marks
+research history excluded from the supported protocol. To locate it, run
 
 ```bash
 grep -R -l -E 'confidence: retracted|RETRACTED' oaa --include='*.proto'
@@ -71,43 +70,58 @@ All proto files live under `oaa/`:
 
 ### Compile with protoc
 
-All commands assume you run from the repository root (the directory containing `oaa/`).
+Run these examples from the repository root with `protoc` on your path.
+Generate the whole tree so that imported schemas have bindings too. The
+examples were tested with protobuf compiler 3.21.12.
 
-**C++:**
+**C++** requires a C++ compiler and matching protobuf development headers
+and library. Include `generated` when compiling and link against libprotobuf.
 
 ```bash
-protoc --proto_path=. --cpp_out=generated/ \
-  oaa/control/ServiceDiscoveryRequestMessage.proto \
-  oaa/control/ServiceDiscoveryResponseMessage.proto
+mkdir -p generated
+find oaa -name '*.proto' -print0 | xargs -0 protoc -I . --cpp_out=generated
+c++ -std=c++17 -Igenerated -fsyntax-only generated/oaa/control/ServiceDiscoveryRequestMessage.pb.cc
 ```
 
-**Python:**
+**Python** requires the `protobuf` runtime in the interpreter you use.
 
 ```bash
-protoc --proto_path=. --python_out=generated/ \
-  oaa/sensor/GPSLocationData.proto \
-  oaa/sensor/SensorEventIndicationMessage.proto
+mkdir -p generated
+find oaa -name '*.proto' -print0 | xargs -0 protoc -I . --python_out=generated
+PYTHONPATH=generated python3 -c 'from oaa.sensor import SensorEventIndicationMessage_pb2'
 ```
 
-**Go:**
+**Go** requires Bash, Go and `protoc-gen-go` on your path. The schemas leave
+Go import paths to the consumer. This example creates a standalone module,
+keeps mutually dependent data and messages together, and separates enum
+wrappers to avoid duplicate names such as `Gear`. It was tested with Go 1.22
+and `protoc-gen-go` 1.32.0.
 
 ```bash
-protoc --proto_path=. --go_out=generated/ --go_opt=paths=source_relative \
-  oaa/video/VideoConfigData.proto \
-  oaa/video/VideoResolutionEnum.proto
-```
-
-**Compile everything:**
-
-```bash
-find oaa -name '*.proto' | xargs protoc --proto_path=. --cpp_out=generated/
+mkdir -p generated/go
+module=example.com/headunit
+mapfile -t protos < <(find oaa -name '*.proto' | sort)
+options=()
+for file in "${protos[@]}"; do
+  pkg=protocol
+  if grep -q '^package oaa\.proto\.enums;' "$file"; then pkg=enums; fi
+  options+=("--go_opt=M$file=$module/aa/$pkg")
+done
+protoc -I . --go_out=generated/go --go_opt=module="$module" "${options[@]}" "${protos[@]}"
+(
+  cd generated/go || exit 1
+  if [ ! -f go.mod ]; then go mod init "$module"; fi
+  go get google.golang.org/protobuf@v1.32.0
+  go test ./...
+)
 ```
 
 ### Verify a full repository checkout
 
 The following verification tooling lives on `main` and is intentionally not
 part of the minimal `dist` branch. In a full repository checkout, create a local
-test environment and run the repository verification contract:
+test environment with Python 3.11 or 3.12 and install `protoc` and Make.
+Verification includes all five committed non-media captures.
 
 ```bash
 python3 -m venv .venv
@@ -121,15 +135,27 @@ snapshots are unavailable.
 
 ### Use in a CMake project
 
+Place this `CMakeLists.txt` alongside `oaa/`. Keep the repository root as the
+import path so generated header paths match the imports in the schemas.
+
 ```cmake
-find_package(Protobuf REQUIRED)
+cmake_minimum_required(VERSION 3.20)
+project(HeadUnit LANGUAGES CXX)
+find_package(Protobuf REQUIRED MODULE)
+set(PROTOBUF_GENERATE_CPP_APPEND_PATH OFF)
 
 file(GLOB_RECURSE PROTO_FILES "${CMAKE_CURRENT_SOURCE_DIR}/oaa/*.proto")
 
 protobuf_generate_cpp(PROTO_SRCS PROTO_HDRS ${PROTO_FILES})
-add_library(aa_proto ${PROTO_SRCS} ${PROTO_HDRS})
+add_library(aa_proto STATIC ${PROTO_SRCS} ${PROTO_HDRS})
+target_compile_features(aa_proto PUBLIC cxx_std_17)
 target_include_directories(aa_proto PUBLIC ${CMAKE_CURRENT_BINARY_DIR})
 target_link_libraries(aa_proto PUBLIC protobuf::libprotobuf)
+```
+
+```bash
+cmake -S . -B build
+cmake --build build --parallel
 ```
 
 ## Package Namespaces
@@ -205,7 +231,7 @@ Step-by-step AA handshake and session lifecycle:
 
 How discoveries are tracked and validated:
 
-- [Confidence Tiers](https://github.com/mrmees/open-android-auto/blob/main/docs/verification/01-confidence-tiers.md) — Gold/Silver/Bronze scoring
+- [Confidence Tiers](https://github.com/mrmees/open-android-auto/blob/main/docs/verification/01-confidence-tiers.md) — evidence requirements and OEM scope
 - [Audit Trail Format](https://github.com/mrmees/open-android-auto/blob/main/docs/verification/02-audit-trail-format.md) — `.audit.yaml` sidecar spec
 - [Verification Procedures](https://github.com/mrmees/open-android-auto/blob/main/docs/verification/03-verification-procedures.md) — wire capture and APK validation
 - [Source Provenance](https://github.com/mrmees/open-android-auto/blob/main/docs/verification/04-source-provenance.md) — attribution tracking

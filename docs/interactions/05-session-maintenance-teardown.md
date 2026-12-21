@@ -6,10 +6,7 @@
 |---------|------|----------|------------|
 | PingRequest | Silver | apk_static + cross_version | [PingRequestMessage.audit.yaml](../../oaa/control/PingRequestMessage.audit.yaml) |
 | PingResponse | Silver | apk_static + cross_version | [PingResponseMessage.audit.yaml](../../oaa/control/PingResponseMessage.audit.yaml) |
-| GalPingRequest | Silver | apk_static + cross_version | [GalPingRequestMessage.audit.yaml](../../oaa/control/GalPingRequestMessage.audit.yaml) |
-| GalPingResponse | Silver | apk_static + cross_version | [GalPingResponseMessage.audit.yaml](../../oaa/control/GalPingResponseMessage.audit.yaml) |
 | ShutdownRequest | Silver | apk_static + cross_version | [ShutdownRequestMessage.audit.yaml](../../oaa/control/ShutdownRequestMessage.audit.yaml) |
-| ShutdownResponse | Unverified | -- | -- |
 | ShutdownReason | Unverified | -- | -- |
 | ByeByeResponse | Bronze | apk_static | [ByeByeResponseMessage.audit.yaml](../../oaa/control/ByeByeResponseMessage.audit.yaml) |
 | PingConfiguration | Unverified | -- | -- |
@@ -19,36 +16,18 @@
 
 After channels are open and AV data is flowing (see [04-channel-lifecycle](04-channel-lifecycle.md)), two mechanisms keep the session alive: AA-level ping/pong messages and TCP-level keepalive probes. When either side wants to end the session, a shutdown handshake provides graceful teardown.
 
-Two distinct ping mechanisms operate at different protocol layers. Understanding which is which is critical for a correct implementation.
+The former `GalPingRequest` and `GalPingResponse` definitions were retracted as duplicates of the control-channel ping messages.
 
 ## Prerequisites
 
 - All channels open and configured (from [04-channel-lifecycle](04-channel-lifecycle.md))
 - AV streaming active (video, audio flowing)
 - TLS encryption established on the AA protocol channel
-- Service discovery complete (ping configuration received)
+- Service discovery complete
 
 ---
 
 ## Session Maintenance (Keepalive)
-
-### Ping Mechanism Comparison
-
-| Property | PingRequest / PingResponse | GalPingRequest / GalPingResponse |
-|----------|---------------------------|----------------------------------|
-| Message IDs | 0x000b / 0x000c | 0x000b / 0x000c |
-| Protocol layer | AA control channel (encrypted via TLS) | GAL transport layer (plaintext) |
-| Timestamp field | `optional int64` | `required int64` |
-| Additional fields | `ping_flags` (int32, observed always 0) | `flag` (optional bool), `payload` (optional bytes) |
-| Proto syntax | proto2 | proto2 |
-| Differentiation | Sent inside the TLS tunnel | Sent outside the TLS tunnel, at the GAL framing layer |
-
-> **Gotcha:** Both ping mechanisms share message IDs 0x000b and 0x000c. They are distinguished by protocol layer:
-> PingRequest/Response travel inside the encrypted AA control channel, while GalPingRequest/Response
-> travel at the plaintext GAL transport layer. Parse the correct proto structure based on which layer
-> the message arrives on.
-
----
 
 ### PingRequest / PingResponse (AA Control Channel)
 
@@ -62,8 +41,9 @@ These messages travel on the AA control channel (channel 0) inside the TLS tunne
 // oaa/control/PingRequestMessage.proto
 // confidence: silver [apk_static, cross_version]
 message PingRequest {
-    optional int64 timestamp = 1;
-    optional int32 ping_flags = 2;  // enum verifier (0-19 values); observed always 0
+    required int64 timestamp = 1;
+    optional bool bugreport_request = 2;
+    optional bytes payload = 3;
 }
 ```
 
@@ -71,7 +51,8 @@ message PingRequest {
 // oaa/control/PingResponseMessage.proto
 // confidence: silver [apk_static, cross_version]
 message PingResponse {
-    optional int64 timestamp = 1;
+    required int64 timestamp = 1;
+    optional bytes payload = 2;
 }
 ```
 
@@ -79,9 +60,10 @@ message PingResponse {
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `PingRequest.timestamp` | optional int64 | Timestamp for round-trip latency measurement. Echoed in response. |
-| `PingRequest.ping_flags` | optional int32 | APK defines an enum verifier with values 0-19. In all observed captures, this field is 0. Purpose unknown. |
-| `PingResponse.timestamp` | optional int64 | Echo of the request timestamp. |
+| `PingRequest.timestamp` | required int64 | Timestamp for round-trip latency measurement. |
+| `PingRequest.bugreport_request` | optional bool | Requests a bug report when true. |
+| `PingResponse.timestamp` | required int64 | Echo of the request timestamp. |
+| `PingRequest.payload`, `PingResponse.payload` | optional bytes | Additional data. |
 
 #### Wire Format
 
@@ -89,54 +71,6 @@ message PingResponse {
 - **Channel:** 0 (control)
 - **Message type:** Control
 - **Encryption:** Yes (inside TLS tunnel)
-
----
-
-### GalPingRequest / GalPingResponse (GAL Transport Layer)
-
-> Confidence: Silver [apk_static + cross_version] -- see [GalPingRequestMessage.audit.yaml](../../oaa/control/GalPingRequestMessage.audit.yaml)
-
-These messages operate at the GAL (Google Automotive Link) transport layer, outside the TLS tunnel. They serve as a lower-level keepalive that monitors the underlying transport connection.
-
-#### Message Structure
-
-```protobuf
-// oaa/control/GalPingRequestMessage.proto
-// confidence: silver [apk_static, cross_version]
-message GalPingRequest {
-    required int64 timestamp = 1;
-    optional bool flag = 2;
-    optional bytes payload = 3;
-}
-```
-
-```protobuf
-// oaa/control/GalPingResponseMessage.proto
-// confidence: silver [apk_static, cross_version]
-message GalPingResponse {
-    required int64 timestamp = 1;
-    optional bytes payload = 2;
-}
-```
-
-> **Gotcha:** `GalPingRequest.timestamp` is `required` (not `optional`), which is unusual for AA messages.
-> Most AA proto fields are optional. Omitting the timestamp will cause a parse error on the phone side.
-
-**Fields:**
-
-| Field | Type | Description |
-|-------|------|-------------|
-| `GalPingRequest.timestamp` | required int64 | Timestamp for latency measurement. Must be present. |
-| `GalPingRequest.flag` | optional bool | Purpose not yet determined from APK analysis. |
-| `GalPingRequest.payload` | optional bytes | May carry diagnostic data. Not observed in practice. |
-| `GalPingResponse.timestamp` | required int64 | Echo of the request timestamp. Must be present. |
-| `GalPingResponse.payload` | optional bytes | May echo request payload or carry diagnostic data. |
-
-#### Wire Format
-
-- **Message ID:** 0x000b (PING_REQUEST), 0x000c (PING_RESPONSE)
-- **Layer:** GAL transport framing
-- **Encryption:** No (plaintext, outside TLS)
 
 ---
 
@@ -152,8 +86,8 @@ after its class lineage resolved to GoogleAuth data.
 // oaa/common/PingConfigurationData.proto
 // confidence: unverified
 message PingConfiguration {
-    optional int64 ping_interval_ns = 1;  // Interval between pings, in nanoseconds
-    optional int32 ping_timeout_ms = 2;   // Timeout for ping response, in milliseconds
+    int64 ping_interval_ns = 1;  // Interval between pings, in nanoseconds
+    int32 ping_timeout_ms = 2;   // Timeout for ping response, in milliseconds
 }
 ```
 
@@ -186,40 +120,19 @@ These are transport-level parameters observed in captured sessions. They detect 
 void handle_ping_request(const PingRequest* request) {
     PingResponse response = PING_RESPONSE__INIT;
 
-    if (request->has_timestamp) {
-        response.has_timestamp = 1;
-        response.timestamp = request->timestamp;
-    }
-
-    send_control_message(CONTROL_MSG_PING_RESPONSE, &response);
-}
-
-// Respond to an incoming GalPingRequest (GAL transport layer)
-void handle_gal_ping_request(const GalPingRequest* request) {
-    GalPingResponse response = GAL_PING_RESPONSE__INIT;
-
-    // timestamp is required -- always echo it
     response.timestamp = request->timestamp;
 
-    if (request->has_payload) {
-        response.has_payload = 1;
-        response.payload = request->payload;
-    }
-
-    send_gal_message(GAL_MSG_PING_RESPONSE, &response);
+    send_control_message(CONTROL_MSG_PING_RESPONSE, &response);
 }
 
 // Proactive ping with timeout detection
 void send_ping(int64_t now_ns) {
     PingRequest request = PING_REQUEST__INIT;
-    request.has_timestamp = 1;
     request.timestamp = now_ns;
 
     send_control_message(CONTROL_MSG_PING_REQUEST, &request);
 
-    // Start timeout timer using PingConfiguration values
-    // If no PingResponse arrives within ping_timeout_ms, consider the
-    // session unresponsive and initiate shutdown.
+    // Apply the local timeout policy while awaiting PingResponse.
 }
 ```
 
@@ -233,14 +146,14 @@ void send_ping(int64_t now_ns) {
 Initiator (Phone or HU)              Responder (Phone or HU)
   |                                     |
   |--- ShutdownRequest (0x000f) ------->|  Contains: ShutdownReason
-  |<-- ShutdownResponse (0x0010) -------|  Empty acknowledgment
+  |<-- ByeByeResponse (0x0010) ---------|  Empty acknowledgment
   |                                     |
   |     [ Close TLS session ]           |
   |     [ Close transport (TCP/USB) ]   |
   |                                     |
 ```
 
-Either side may initiate shutdown. The initiator sends `ShutdownRequest` with a reason, the responder acknowledges with `ShutdownResponse`, and both sides tear down the connection.
+Either side may initiate shutdown. The initiator sends `ShutdownRequest` with a reason, the responder acknowledges with `ByeByeResponse`, and both sides tear down the connection.
 
 ---
 
@@ -252,7 +165,7 @@ Either side may initiate shutdown. The initiator sends `ShutdownRequest` with a 
 // oaa/control/ShutdownRequestMessage.proto
 // confidence: silver [apk_static, cross_version]
 message ShutdownRequest {
-    optional enums.ShutdownReason.Enum reason = 1;
+    required enums.ShutdownReason.Enum reason = 1;
 }
 ```
 
@@ -269,7 +182,6 @@ Sent on channel 0 with `MessageType::Control`. The `reason` field indicates why 
 // confidence: unverified
 message ShutdownReason {
     enum Enum {
-        NONE = 0;
         USER_SELECTION = 1;
         DEVICE_SWITCH = 2;
         NOT_SUPPORTED = 3;
@@ -284,7 +196,6 @@ message ShutdownReason {
 
 | Value | Name | Description |
 |-------|------|-------------|
-| 0 | `NONE` | No specific reason provided. Default value. |
 | 1 | `USER_SELECTION` | User explicitly ended the AA session (e.g., tapped "Exit" in the HU UI). |
 | 2 | `DEVICE_SWITCH` | Switching to a different connected device. |
 | 3 | `NOT_SUPPORTED` | The connected device or feature is not supported. |
@@ -294,35 +205,23 @@ message ShutdownReason {
 | 7 | `POWER_DOWN` | The HU or device is powering down (e.g., ignition off). |
 | 8 | `USER_PROFILE_SWITCH` | User profile switch on the HU (multi-user support). |
 
-Values 0-4 and 7 represent common shutdown scenarios. Values 5, 6, and 8 suggest features beyond basic AA (wireless projection management, multi-user HU support) and have not been observed in captured sessions.
-
-> **Note:** The plan frontmatter originally referenced QUIT_APPLICATION, USB_REMOVED, and POWER_DOWN as values 1-4.
-> The actual proto enum uses USER_SELECTION, DEVICE_SWITCH, NOT_SUPPORTED, NOT_CURRENTLY_SUPPORTED.
-> The values documented here are taken directly from `ShutdownReasonEnum.proto`.
+The closed enum defines values 1 through 8. A zero value cannot satisfy the required `reason` field.
 
 ---
 
-### ShutdownResponse / ByeByeResponse (0x0010)
+### ByeByeResponse (0x0010)
 
-> Confidence: Unverified (ShutdownResponse) / Bronze (ByeByeResponse)
-
-```protobuf
-// oaa/control/ShutdownResponseMessage.proto
-// confidence: unverified
-message ShutdownResponse {
-    // Empty message -- presence is the acknowledgment
-}
-```
+> Confidence: Bronze
 
 ```protobuf
 // oaa/control/ByeByeResponseMessage.proto
-// confidence: bronze [apk_static]
+// confidence: bronze [apk_static, cross_version]
 message ByeByeResponse {
     // Empty message -- presence is the acknowledgment
 }
 ```
 
-These appear to be the same message (both empty, both on message ID 0x0010). `ByeByeResponse` is the historical APK class name, first appearing in v16.1 (absent in v15.9). `ShutdownResponse` is the canonical name used in this project.
+`SHUTDOWN_RESPONSE` is the message ID name. Use `ByeByeResponse` for the payload. The duplicate `ShutdownResponse` definition was retracted.
 
 The response carries no payload. Receipt of the message is the acknowledgment signal.
 
@@ -385,8 +284,8 @@ A clean session teardown follows this sequence:
 - Serialize `ShutdownRequest` with the appropriate `ShutdownReason`
 - Send on channel 0 with `MessageType::Control`
 
-**Step 4: Await ShutdownResponse**
-- The responder sends an empty `ShutdownResponse` (0x0010)
+**Step 4: Await ByeByeResponse**
+- The responder sends an empty `ByeByeResponse` (0x0010)
 - If no response arrives within a reasonable timeout, proceed with teardown anyway
 
 **Step 5: Close TLS session**
@@ -396,7 +295,7 @@ A clean session teardown follows this sequence:
 - Close the TCP socket (WiFi) or release the USB AOA interface
 - For wireless connections, the WiFi AP may remain active for potential reconnection
 
-> **Note:** The timeout for Step 4 (awaiting ShutdownResponse) is not specified in the APK evidence.
+> **Note:** The timeout for Step 4 (awaiting ByeByeResponse) is not specified in the APK evidence.
 > Implementations should choose a reasonable value. If no response arrives, proceed with teardown
 > to avoid hanging indefinitely.
 
@@ -408,24 +307,21 @@ A clean session teardown follows this sequence:
 // Initiate graceful shutdown
 void initiate_shutdown(ShutdownReason__Enum reason) {
     ShutdownRequest request = SHUTDOWN_REQUEST__INIT;
-    request.has_reason = 1;
     request.reason = reason;
 
     send_control_message(CONTROL_MSG_SHUTDOWN_REQUEST, &request);
 
     // Start a timeout timer for the response.
-    // If ShutdownResponse is not received, proceed with teardown.
+    // If ByeByeResponse is not received, proceed with teardown.
     start_shutdown_timer();
 }
 
 // Handle incoming ShutdownRequest from the phone
 void handle_shutdown_request(const ShutdownRequest* request) {
-    if (request->has_reason) {
-        log_info("Shutdown requested, reason: %d", request->reason);
-    }
+    log_info("Shutdown requested, reason: %d", request->reason);
 
     // Send acknowledgment
-    ShutdownResponse response = SHUTDOWN_RESPONSE__INIT;
+    ByeByeResponse response = BYE_BYE_RESPONSE__INIT;
     send_control_message(CONTROL_MSG_SHUTDOWN_RESPONSE, &response);
 
     // Begin teardown sequence
@@ -457,10 +353,10 @@ void graceful_shutdown(ShutdownReason__Enum reason) {
 
 | Condition | Behavior | Evidence |
 |-----------|----------|----------|
-| No PingResponse received | Not specified. Suggest: treat as unresponsive after `ping_timeout_ms` from PingConfiguration. | PingConfiguration: Unverified |
-| No ShutdownResponse received | Not specified. Suggest: timeout and proceed with teardown. | Unverified |
-| Invalid ShutdownReason value | Unknown behavior. The enum is exhaustive (0-8) in the current APK. | Unverified |
-| GalPingRequest missing timestamp | Parse error on receiver. The `required` modifier enforces presence. | Silver (proto structure) |
+| No PingResponse received | Apply a local timeout policy. | Unverified |
+| No ByeByeResponse received | Not specified. Suggest: timeout and proceed with teardown. | Unverified |
+| Invalid ShutdownReason value | Values outside 1–8 leave the required reason unset. | Unverified |
+| PingRequest or PingResponse missing timestamp | The validator rejects the incomplete message. | Silver (proto structure) |
 | TCP keepalive failure | OS closes socket. Application detects as I/O error. | Observed in captures |
 | Unexpected disconnect (no ShutdownRequest) | Phone records as `CAR_NOT_RESPONDING` or `IO_ERROR` in DisconnectReason. | Unverified (phone-internal) |
 
@@ -468,7 +364,7 @@ void graceful_shutdown(ShutdownReason__Enum reason) {
 
 | Tag | What it shows |
 |-----|--------------|
-| `CAR.GAL.GAL` | GAL transport-level messages including GalPing |
+| `CAR.GAL.GAL` | GAL transport activity |
 | `CAR.GAL.GAL.LITE` | GAL transport activity (lightweight) |
 | `CAR.CONN` | Connection state transitions, shutdown events |
 | `CAR.CONN.LITE` | Connection state (lightweight) |
@@ -490,10 +386,7 @@ This is the final stage of the connection lifecycle. To establish a new session,
 
 - [PingRequestMessage.proto](../../oaa/control/PingRequestMessage.proto) + [audit](../../oaa/control/PingRequestMessage.audit.yaml) -- Silver
 - [PingResponseMessage.proto](../../oaa/control/PingResponseMessage.proto) + [audit](../../oaa/control/PingResponseMessage.audit.yaml) -- Silver
-- [GalPingRequestMessage.proto](../../oaa/control/GalPingRequestMessage.proto) + [audit](../../oaa/control/GalPingRequestMessage.audit.yaml) -- Silver
-- [GalPingResponseMessage.proto](../../oaa/control/GalPingResponseMessage.proto) + [audit](../../oaa/control/GalPingResponseMessage.audit.yaml) -- Silver
 - [ShutdownRequestMessage.proto](../../oaa/control/ShutdownRequestMessage.proto) + [audit](../../oaa/control/ShutdownRequestMessage.audit.yaml) -- Silver
-- [ShutdownResponseMessage.proto](../../oaa/control/ShutdownResponseMessage.proto) -- Unverified
 - [ShutdownReasonEnum.proto](../../oaa/control/ShutdownReasonEnum.proto) -- Unverified
 - [ByeByeResponseMessage.proto](../../oaa/control/ByeByeResponseMessage.proto) + [audit](../../oaa/control/ByeByeResponseMessage.audit.yaml) -- Bronze
 - [DisconnectReasonEnum.proto](../../oaa/common/DisconnectReasonEnum.proto) -- Unverified (phone-internal)

@@ -1,7 +1,9 @@
 proto: oaa/control/InputModelData.proto
 message: InputModelEntry
 confidence: retracted
-last_updated: '2026-07-16'
+last_updated: '2026-12-20'
+# C++ code generation only: suppress the static descriptor() accessor on
+# CapabilityConnectionConfig, HandwritingInputModelConfig. Field names and tags are unchanged.
 retracted: true
 retraction_reason: >-
   The mapped aafl/aago families are GoogleAuth and Google Surveys data, not

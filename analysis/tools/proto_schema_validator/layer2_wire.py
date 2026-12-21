@@ -4,7 +4,6 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from google.protobuf import message_factory
 from google.protobuf.internal import decoder as _pb_decoder
 from google.protobuf.internal import wire_format
 
@@ -13,19 +12,10 @@ from analysis.tools.proto_schema_validator.models import (
     Severity,
     WireIssue,
 )
+from analysis.tools.proto_stream_validator.decode import decode_payload
 from analysis.tools.proto_stream_validator.descriptors import DescriptorBundle
 from analysis.tools.proto_stream_validator.io import load_capture_jsonl
 from analysis.tools.proto_stream_validator.message_map import resolve_message_type
-
-
-def _get_message_class(bundle: DescriptorBundle, message_type: str):
-    """Get a message class from the descriptor pool."""
-    descriptor = bundle.pool.FindMessageTypeByName(message_type)
-    get_cls = getattr(message_factory, "GetMessageClass", None)
-    if callable(get_cls):
-        return get_cls(descriptor)
-    factory = message_factory.MessageFactory()
-    return factory.GetPrototype(descriptor)
 
 
 def _extract_wire_field_numbers(payload: bytes) -> set[int]:
@@ -90,33 +80,21 @@ def run_layer2(
     # Cache: message_type -> set of known field numbers
     known_fields_cache: dict[str, set[int]] = {}
 
-    for idx, frame in enumerate(frames):
+    for frame in frames:
         # Resolve message type
         try:
             msg_type = resolve_message_type(
-                frame.direction, frame.channel_id, frame.message_id, frame.message_name
+                frame.direction, frame.channel_id, frame.message_id, frame.message_name,
+                frame.service_type,
             )
         except KeyError:
             stats["unmapped"] += 1
             continue
 
-        payload = bytes.fromhex(frame.payload_hex) if frame.payload_hex else b""
-        if not payload:
-            stats["decoded"] += 1
-            continue
-
-        # Try to decode
         try:
-            cls = _get_message_class(bundle, msg_type)
-        except KeyError:
-            stats["failed"] += 1
-            parse_failures[msg_type] += 1
-            continue
-
-        msg = cls()
-        try:
-            msg.ParseFromString(payload)
-        except Exception:
+            payload = bytes.fromhex(frame.payload_hex)
+            decode_payload(bundle, msg_type, payload)
+        except ValueError:
             stats["failed"] += 1
             parse_failures[msg_type] += 1
             continue
@@ -125,11 +103,8 @@ def run_layer2(
 
         # Get known field numbers for this message type
         if msg_type not in known_fields_cache:
-            try:
-                descriptor = bundle.pool.FindMessageTypeByName(msg_type)
-                known_fields_cache[msg_type] = {fd.number for fd in descriptor.fields}
-            except KeyError:
-                known_fields_cache[msg_type] = set()
+            descriptor = bundle.pool.FindMessageTypeByName(msg_type)
+            known_fields_cache[msg_type] = {fd.number for fd in descriptor.fields}
 
         known_nums = known_fields_cache[msg_type]
 

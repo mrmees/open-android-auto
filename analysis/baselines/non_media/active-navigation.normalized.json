@@ -124,6 +124,7 @@
           "av_channel": {
             "display_id": 1,
             "display_type": "AUXILIARY",
+            "keycode": "KEYCODE_NAVIGATION",
             "video_configs": [
               {
                 "additional_config": {

@@ -15,7 +15,7 @@ from analysis.tools.proto_stream_validator.descriptors import build_descriptor_b
 from analysis.tools.proto_stream_validator.diffing import DiffIssue, diff_normalized
 from analysis.tools.proto_stream_validator.filtering import is_phase1_non_media
 from analysis.tools.proto_stream_validator.io import load_capture_jsonl, write_normalized_baseline
-from analysis.tools.proto_stream_validator.message_map import resolve_message_type
+from analysis.tools.proto_stream_validator.message_map import AV_PROTO_MESSAGE_IDS, resolve_message_type
 from analysis.tools.proto_stream_validator.normalize import normalize_decoded_frames
 
 
@@ -94,7 +94,7 @@ def _decode_frame(
 def _classify_excluded_frame(frame: "Frame") -> str:
     """Classify why a frame was excluded from proto validation."""
     from analysis.tools.proto_stream_validator.filtering import (
-        _AV_MEDIA_MESSAGE_IDS, _AV_PROTO_MESSAGE_IDS,
+        _AV_MEDIA_MESSAGE_IDS,
         _NON_PROTO_CONTROL_IDS, _IGNORED_NOISE_MESSAGE_NAMES,
         _is_av_channel,
     )
@@ -103,7 +103,7 @@ def _classify_excluded_frame(frame: "Frame") -> str:
     if _is_av_channel(frame):
         if frame.message_id in _AV_MEDIA_MESSAGE_IDS:
             return "raw_av_media"
-        if frame.message_id not in _AV_PROTO_MESSAGE_IDS:
+        if frame.message_id not in AV_PROTO_MESSAGE_IDS:
             return "av_unknown"
     if frame.message_name in _IGNORED_NOISE_MESSAGE_NAMES:
         return "av_media_ack"
@@ -121,7 +121,7 @@ class FrameStats:
         "raw_av_media": "Raw AV media (H.264/PCM)",
         "handshake_tls": "Handshake/TLS",
         "av_media_ack": "AV media ACK",
-        "av_unknown": "AV non-proto",
+        "av_unknown": "AV without known schema",
         "unresolved": "Unresolved msg ID",
         "other_excluded": "Other excluded",
     }

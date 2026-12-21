@@ -10,7 +10,7 @@
 |---------|------|----------|------------|
 | NavigationTurnEvent | Silver | Deprecated flat turn event; legacy image-bearing `0x8004` / `32772` path remains source-backed in 16.2 | [NavigationTurnEventMessage.audit.yaml](../../oaa/navigation/NavigationTurnEventMessage.audit.yaml) |
 | LegacyNavigationTurnEvent | **Gold** | apk_deep_trace (2026-03-06) — NEW | (0x8005, vyx in 16.2) |
-| VehicleEnergyForecast | **Gold** | apk_deep_trace (2026-03-06) — NEW | (0x8008, waw wrapper, PDK >= 5.1) |
+| VehicleEnergyForecastMessage | Unverified | Wrapper for serialized VehicleEnergyForecast (0x8008, PDK >= 5.1) | [Schema](../../oaa/navigation/VehicleEnergyForecastMessage.proto) |
 | NavigationNotification | Gold | apk_static + cross_version + **wire_verified** | [NavigationNotificationMessage.audit.yaml](../../oaa/navigation/NavigationNotificationMessage.audit.yaml) |
 | NavigationNextTurnDistanceEvent | Gold | apk_static + cross_version + **wire_verified** | [NavigationTurnEventMessage.audit.yaml](../../oaa/navigation/NavigationTurnEventMessage.audit.yaml) |
 | NavigationDistance | Silver | apk_static + cross_version | [NavigationDistanceMessage.audit.yaml](../../oaa/navigation/NavigationDistanceMessage.audit.yaml) |
@@ -127,7 +127,7 @@ These protos exist in service discovery, but current 16.2 source work did not fi
 | 0x8001 | InstrumentClusterStart | HU -> Phone | Signal cluster display is ready |
 | 0x8002 | InstrumentClusterStop | HU -> Phone | Signal cluster session ended |
 | 0x8005 | LegacyNavigationTurnEvent | Phone -> HU | Simplified turn data for legacy HUs (PDK < 1.6) |
-| 0x8008 | VehicleEnergyForecast | Phone -> HU | EV energy/range forecast (PDK >= 5.1, NEW) |
+| 0x8008 | VehicleEnergyForecastMessage | Phone -> HU | EV energy/range forecast (PDK >= 5.1, NEW) |
 
 See [Instrument Cluster](#instrument-cluster-1) section below for details.
 

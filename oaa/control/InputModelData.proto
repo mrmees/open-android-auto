@@ -27,6 +27,7 @@ package oaa.proto.data;
 // confidence: retracted [apk_deep_trace, apk_static, cross_version]
 message CapabilityConnectionConfig
 {
+    option no_standard_descriptor_accessor = true; // Keep the descriptor field accessor in C++.
     CapabilityConnectionEntry entry = 1; // APK: aafl (oneof with 6 alternatives)  // confidence: retracted [apk_deep_trace, apk_static, cross_version]
     InputModelDescriptor descriptor = 2; // APK: aagj (string + bytes)  // confidence: retracted [apk_deep_trace, apk_static, cross_version]
 }
@@ -196,6 +197,7 @@ enum InputModelEnum {
 // confidence: retracted [apk_deep_trace, apk_static, cross_version]
 message HandwritingInputModelConfig
 {
+    option no_standard_descriptor_accessor = true; // Keep the descriptor field accessor in C++.
     InputModelDescriptor descriptor = 1;  // confidence: retracted [apk_deep_trace, apk_static, cross_version]
     InputModelDescriptor alt_descriptor = 2;  // confidence: retracted [apk_deep_trace, apk_static, cross_version]
     string config_name = 3;  // confidence: retracted [apk_deep_trace, apk_static, cross_version]

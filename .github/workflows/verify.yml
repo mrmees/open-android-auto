@@ -28,9 +28,19 @@ jobs:
       - name: Install protoc and Python test dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install --yes protobuf-compiler
+          sudo apt-get install --yes protobuf-compiler libprotobuf-dev
           python -m pip install --upgrade pip
           python -m pip install -r requirements-test.txt
 
       - name: Verify repository
         run: make PYTHON=python verify
+
+      - name: Compile consumer bindings with imported schemas
+        run: |
+          out="$(mktemp -d)"
+          find oaa -name '*.proto' -print0 | xargs -0 protoc -I . --cpp_out="$out" --python_out="$out"
+          c++ -std=c++17 -I"$out" -fsyntax-only "$out"/oaa/control/{InputModelData,ServiceDiscoveryUpdateMessage,ServiceDiscoveryRequestMessage}.pb.cc
+          PYTHONPATH="$out" python -c 'from oaa.sensor import SensorEventIndicationMessage_pb2'
+
+      - name: Check that verification left tracked files unchanged
+        run: git diff --exit-code HEAD --

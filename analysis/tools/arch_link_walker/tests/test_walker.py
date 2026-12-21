@@ -61,7 +61,8 @@ def test_readme_variant(tmp_path: Path) -> None:
     readme.write_text("# Open Android Auto\n\nDescription paragraph.\n\n## Origins\n\nContent.\n")
     insert_cross_link(readme, "readme")
     text = readme.read_text()
-    assert "docs/channels/architecture.md" in text
+    assert CALLOUT_README in text
+    assert "(https://github.com/mrmees/open-android-auto/blob/main/docs/channels/architecture.md)" in text
     # Must NOT contain the bare architecture.md link (that's for channel docs)
     assert "(architecture.md)" not in text
 

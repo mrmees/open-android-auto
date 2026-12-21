@@ -25,7 +25,7 @@ For behavior-changing work in this repository:
 Use the smallest complete verification set that matches your changes:
 
 - Proto changes:
-  - `protoc --proto_path=proto --cpp_out=/tmp <changed-proto-files>`
+  - `protoc --proto_path=. --cpp_out=/tmp <changed-proto-files>`
 - Documentation changes:
   - Run path/reference sanity checks (for example, `rg` checks for renamed or stale paths).
 - `analysis/tools/*` changes:

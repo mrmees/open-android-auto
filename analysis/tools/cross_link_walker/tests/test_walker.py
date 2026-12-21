@@ -8,6 +8,7 @@ import pytest
 
 from analysis.tools.cross_link_walker.walker import (
     SENTINEL,
+    WALKER_TARGETS,
     insert_cross_link,
     walk,
 )
@@ -66,17 +67,13 @@ def test_noop_on_existing(tmp_path: Path, fixtures_dir: Path) -> None:
     assert target.read_text() == original  # byte-identical
 
 
-def test_live_rerun_git_clean(repo_root: Path) -> None:
-    """After running the walker against the real docs tree, a second run must
-    be a pure no-op. Called 'live_rerun_git_clean' because the assertion is
-    'a second walk does nothing new' — which means git status stays clean
-    across re-runs.
-    """
-    # First walk: may or may not modify files depending on prior state.
-    walk(repo_root)
-    # Second walk: every target must report no modification.
-    results = walk(repo_root)
-    for rel, was_modified in results.items():
-        assert was_modified is False, (
-            f"Second walk modified {rel} - walker is not idempotent"
-        )
+def test_checked_in_docs_need_no_changes(repo_root: Path, tmp_path: Path) -> None:
+    for rel in WALKER_TARGETS:
+        target = tmp_path / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(repo_root / rel, target)
+
+    results = walk(tmp_path)
+    assert not [rel for rel, modified in results.items() if modified]
+    for rel in WALKER_TARGETS:
+        assert (tmp_path / rel).read_bytes() == (repo_root / rel).read_bytes()

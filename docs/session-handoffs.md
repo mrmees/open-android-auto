@@ -3569,3 +3569,53 @@ Verification:
 - Unlimited Opus adversarial review -> no wire/protocol blocker; supported
   consumer-documentation and release-workflow findings applied
 - `git diff --check` -> exit 0
+
+## 2026-12-20 — Decoder, capture regression checks and consumer setup
+
+### Changes and rationale
+
+- Fixed control shutdown acknowledgment dispatch, decoded the navigation
+  forecast inside its wire wrapper, and derived AV filtering from the published
+  payload mappings. Both wire validators now reject missing proto2 required
+  fields. The schema validator also uses the negotiated service type.
+- Added all five committed capture pairs to pytest. The four converted
+  baselines each gained only the AUXILIARY display's field 8 value
+  `KEYCODE_NAVIGATION` (65538). The cleanbuild baseline stayed unchanged.
+- Ran both link walkers on temporary copies in tests and taught the architecture
+  walker to preserve the distribution README link. CI now checks tracked files
+  for changes and compiles representative C++ and Python bindings.
+- Repaired consumer and contributor instructions, session and navigation
+  references, and the repository proto root. Suppressed the generated static
+  C++ `descriptor()` accessor on three messages with a field of that name.
+  The schema field names, tags, wire types and evidence tiers are unchanged.
+
+### Status and next steps
+
+The clean-copy verification run and all consumer examples passed locally.
+AV payloads 0x800B and 0x800C lack published schemas and 0x8010 is reserved.
+Three optional integration checks need ignored APK-index databases.
+
+1. Investigate ServiceDiscoveryResponse field 16 using independent evidence
+   before assigning a type or meaning. The general capture contains it once.
+2. Add live coverage of the forecast wrapper and newer AV messages when
+   captures become available. Current coverage of these paths uses synthetic data.
+
+### Verification
+
+- Ran the verification workflow's final three steps in a clean temporary Git
+  snapshot with Python 3.12 and protobuf 6.33.6. `make PYTHON=python verify`
+  passed 1,852 tests with 3 expected skips, compiled 248 schemas and reported
+  zero annotation changes. C++ syntax checks, Python import and
+  `git diff --exit-code HEAD --` passed.
+- `PYTHONPATH=. pytest analysis/tools/proto_stream_validator/tests -v` passed
+  74 tests including all five captures. CLI `--help` and the documented
+  active-navigation validation passed. The four affected tool suites also
+  passed 92 tests on protobuf 4.21.12 with three runtime deprecation warnings.
+- `python -m analysis.tools.proto_schema_validator.run --layers 2 --db /tmp/unused.db --capture analysis/captures/non_media/general.converted.jsonl`
+  decoded 3,107 frames with zero failures and the field 16 warning above.
+  Layer 2 does not read the required database argument.
+- `protoc --proto_path=. --cpp_out=<temporary-directory> oaa/control/InputModelData.proto oaa/control/ServiceDiscoveryUpdateMessage.proto`
+  passed. Ran the README C++, Python, Go and CMake examples in a 250-file
+  distribution copy. Both Go packages compiled and CMake built the full
+  `aa_proto` static library with protoc 3.21.12.
+- Local Markdown link and code fence checks and `git diff --check` passed.

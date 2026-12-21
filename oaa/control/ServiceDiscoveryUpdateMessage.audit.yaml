@@ -1,7 +1,9 @@
 proto: oaa/control/ServiceDiscoveryUpdateMessage.proto
 message: ServiceDiscoveryUpdate
 confidence: silver
-last_updated: '2026-07-25'
+last_updated: '2026-12-20'
+# C++ code generation only: suppress the static descriptor() accessor on
+# ServiceDiscoveryUpdate. Field names and tags are unchanged.
 evidence:
 - type: apk_static
   method: call_graph
